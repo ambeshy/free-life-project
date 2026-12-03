@@ -1,0 +1,61 @@
+name: Build FreeLife APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Download project
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Install MAUI Android
+        run: dotnet workload install maui-android
+
+      - name: Install Android dependencies
+        run: |
+          dotnet build FreeLife.csproj \
+            -t:InstallAndroidDependencies \
+            -f net10.0-android \
+            -p:AndroidSdkDirectory="$ANDROID_HOME" \
+            -p:JavaSdkDirectory="$JAVA_HOME" \
+            -p:AcceptAndroidSDKLicenses=True
+
+      - name: Build standalone APK
+        run: |
+          dotnet build FreeLife.csproj \
+            -f net10.0-android \
+            -c Debug \
+            -p:AndroidPackageFormats=apk \
+            -p:EmbedAssembliesIntoApk=true \
+            -p:PublishTrimmed=false \
+            -p:RunAOTCompilation=false
+
+      - name: Prepare APK
+        run: |
+          mkdir -p output
+          APK=$(find bin -name '*-Signed.apk' -print -quit)
+          test -n "$APK"
+          cp "$APK" output/FreeLife.apk
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: FreeLife-v3
+          path: output/FreeLife.apk
+          if-no-files-found: error
